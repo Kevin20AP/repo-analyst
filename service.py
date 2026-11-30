@@ -1,0 +1,44 @@
+"""service.py — FastAPI web service for the Repo Analyst agent."""
+import uuid
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+from tasks import run_analysis
+import database
+
+database.init_db()          # create the jobs table on startup
+
+app = FastAPI(title="Repo Analyst API", version="2.0.0")
+
+
+class AnalyzeRequest(BaseModel):
+    repo_url: str
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/analyze")
+def analyze(req: AnalyzeRequest):
+    job_id = str(uuid.uuid4())                 # our own job id
+    database.create_job(job_id, req.repo_url)  # save a "queued" row
+    run_analysis.delay(job_id, req.repo_url)   # queue the background job
+    return {"job_id": job_id, "status": "queued"}
+
+
+@app.get("/status/{job_id}")
+def status(job_id: str):
+    job = database.get_job(job_id)
+    if not job:
+        return {"error": "job not found"}
+    return {"job_id": job_id, "status": job["status"]}
+
+
+@app.get("/report/{job_id}")
+def report(job_id: str):
+    job = database.get_job(job_id)
+    if not job:
+        return {"error": "job not found"}
+    return job
