@@ -49,9 +49,35 @@ def _text(content):
                    if isinstance(b, dict) and b.get("type") == "text")
 
 
+def _with_cache(messages):
+    """Mark the last message with a cache breakpoint, so the whole
+    conversation prefix up to here is cached on Anthropic's side.
+    Cheap cache-reads on every subsequent step of the agent loop."""
+    if not messages:
+        return messages
+    msgs = list(messages)
+    last = msgs[-1]
+    content = last.content
+    if isinstance(content, str):
+        new_content = [{"type": "text", "text": content,
+                        "cache_control": {"type": "ephemeral"}}]
+    elif isinstance(content, list):
+        new_content = [dict(b) if isinstance(b, dict) else b for b in content]
+        for b in reversed(new_content):
+            if isinstance(b, dict) and b.get("type") == "text":
+                b["cache_control"] = {"type": "ephemeral"}
+                break
+        else:
+            return messages  # no text block to mark; skip
+    else:
+        return messages
+    msgs[-1] = last.model_copy(update={"content": new_content})
+    return msgs
+
+
 def build_graph(tools, checkpointer):
-    model_with_tools = ChatAnthropic(model=MODEL, max_tokens=8000).bind_tools(tools)
-    model_plain = ChatAnthropic(model=MODEL, max_tokens=8000)
+    model_with_tools = ChatAnthropic(model=MODEL, max_tokens=8000).bind_tools(tools) # type: ignore
+    model_plain = ChatAnthropic(model=MODEL, max_tokens=8000) # type: ignore
 
     MAX_STEPS = 15
     WARN_STEP = 10
@@ -65,7 +91,7 @@ def build_graph(tools, checkpointer):
                 "You've reached your exploration budget. Do NOT call any more tools. "
                 "Write the final analysis report now using what you've already read."
             ))
-            response = await model_plain.ainvoke(messages + [nudge])
+            response = await model_plain.ainvoke(_with_cache(messages + [nudge]))
             return {"messages": [response], "steps": steps}
 
         if steps == WARN_STEP:
@@ -73,10 +99,10 @@ def build_graph(tools, checkpointer):
                 "You're past half your exploration budget. Read only what's still "
                 "essential, then write the report soon."
             ))
-            response = await model_with_tools.ainvoke(messages + [nudge])
+            response = await model_with_tools.ainvoke(_with_cache(messages + [nudge]))
             return {"messages": [response], "steps": steps}
 
-        response = await model_with_tools.ainvoke(messages)
+        response = await model_with_tools.ainvoke(_with_cache(messages))
         return {"messages": [response], "steps": steps}
 
     def should_continue(state: State):
@@ -96,7 +122,7 @@ def build_graph(tools, checkpointer):
             "Then rewrite it as an improved FINAL report that fixes these issues. "
             "Output ONLY the improved report."
         ))
-        response = await model_plain.ainvoke(state["messages"] + [critique_prompt])
+        response = await model_plain.ainvoke(_with_cache(state["messages"] + [critique_prompt]))
         return {"messages": [response]}
 
     def human_review(state: State):
@@ -150,7 +176,7 @@ async def main():
                 {"messages": [SystemMessage(content=SYSTEM_PROMPT),
                               HumanMessage(content="Analyze this repository.")],
                  "steps": 0, "approved": False},
-                config=config,
+                config=config, # type: ignore
             )
 
             while "__interrupt__" in result:
@@ -160,7 +186,7 @@ async def main():
                 print(payload["draft_report"])
                 print("\n" + payload["instructions"])
                 decision = input("\nYour response > ")
-                result = await app.ainvoke(Command(resume=decision), config=config)
+                result = await app.ainvoke(Command(resume=decision), config=config) # type: ignore
 
             print("\n" + "=" * 60 + "\nAPPROVED — FINAL REPORT\n" + "=" * 60)
             print(_text(result["messages"][-1].content))

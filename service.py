@@ -2,6 +2,7 @@
 import uuid
 from fastapi import FastAPI
 from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
 
 from tasks import run_analysis
 import database
@@ -9,6 +10,12 @@ import database
 database.init_db()          # create the jobs table on startup
 
 app = FastAPI(title="Repo Analyst API", version="2.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],   # the frontend's origin
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class AnalyzeRequest(BaseModel):
@@ -24,7 +31,7 @@ def health():
 def analyze(req: AnalyzeRequest):
     job_id = str(uuid.uuid4())                 # our own job id
     database.create_job(job_id, req.repo_url)  # save a "queued" row
-    run_analysis.delay(job_id, req.repo_url)   # queue the background job
+    run_analysis.delay(job_id, req.repo_url)   # type: ignore # queue the background job
     return {"job_id": job_id, "status": "queued"}
 
 
