@@ -8,50 +8,46 @@ import {
   CheckCircle2, AlertCircle, Clock,
 } from "lucide-react";
 
-// Where your FastAPI backend lives.
-const API = "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
 export default function Home() {
-  // --- State: values React "watches"; calling a setter re-renders the page. ---
   const [repoUrl, setRepoUrl] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // --- Step 1: user clicks Analyze → POST /analyze. ---
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setReport(null);
     setStatus("queued");
     try {
-      const res = await fetch(`${API}/analyze`, {
+      const res = await fetch(`${API}/api/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repo_url: repoUrl }),
       });
       const data = await res.json();
-      setJobId(data.job_id); // triggers the polling effect below
+      setJobId(data.job_id);
     } catch {
       setError("Could not reach the backend. Is it running on :8000?");
       setStatus(null);
     }
   }
 
-  // --- Step 2: poll /status every 2s until done, then fetch the report. ---
   useEffect(() => {
     if (!jobId) return;
     if (status === "done" || status === "failed") return;
 
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`${API}/status/${jobId}`);
+        const res = await fetch(`${API}/api/status/${jobId}`);
         const data = await res.json();
         setStatus(data.status);
 
         if (data.status === "done") {
-          const r = await fetch(`${API}/report/${jobId}`);
+          const r = await fetch(`${API}/api/report/${jobId}`);
           const rd = await r.json();
           const text =
             rd.report && rd.report.trim()
@@ -66,12 +62,11 @@ export default function Home() {
       }
     }, 2000);
 
-    return () => clearInterval(timer); // cleanup: stop old timer before re-running
+    return () => clearInterval(timer);
   }, [jobId, status]);
 
   const busy = status === "queued" || status === "running";
 
-  // status → color classes
   const statusStyles: Record<string, string> = {
     queued: "bg-amber-100 text-amber-700",
     running: "bg-blue-100 text-blue-700",
@@ -79,7 +74,6 @@ export default function Home() {
     failed: "bg-red-100 text-red-700",
   };
 
-  // status → icon
   const statusIcon: Record<string, React.ReactNode> = {
     queued: <Clock className="h-3.5 w-3.5" />,
     running: <Loader2 className="h-3.5 w-3.5 animate-spin" />,
@@ -87,7 +81,6 @@ export default function Home() {
     failed: <AlertCircle className="h-3.5 w-3.5" />,
   };
 
-  // one-click example repos
   const EXAMPLES = [
     "https://github.com/psf/requests",
     "https://github.com/pallets/flask",
@@ -96,13 +89,11 @@ export default function Home() {
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-gradient-to-br from-indigo-50 via-white to-purple-50 px-4 py-16">
-      {/* decorative gradient blobs */}
       <div className="pointer-events-none absolute -top-24 -left-24 h-96 w-96 rounded-full bg-indigo-300/30 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 -right-24 h-96 w-96 rounded-full bg-purple-300/30 blur-3xl" />
       <div className="pointer-events-none absolute top-1/3 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-sky-200/20 blur-3xl" />
 
       <div className="relative mx-auto w-full max-w-3xl">
-        {/* Header with logo mark */}
         <div className="mb-3 flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-600 shadow-lg shadow-indigo-200">
             <Search className="h-6 w-6 text-white" />
@@ -117,7 +108,6 @@ export default function Home() {
           and writes a grounded analysis report.
         </p>
 
-        {/* feature chips */}
         <div className="mb-10 flex flex-wrap gap-2">
           {[
             { icon: <Sparkles className="h-3.5 w-3.5" />, label: "Autonomous agent" },
@@ -134,7 +124,6 @@ export default function Home() {
           ))}
         </div>
 
-        {/* Input card */}
         <form
           onSubmit={handleSubmit}
           className="flex gap-3 rounded-2xl bg-white p-4 shadow-xl shadow-indigo-100 ring-1 ring-gray-100"
@@ -159,7 +148,6 @@ export default function Home() {
           </button>
         </form>
 
-        {/* example repos */}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-500">
           <span>Try:</span>
           {EXAMPLES.map((ex) => (
@@ -173,7 +161,6 @@ export default function Home() {
           ))}
         </div>
 
-        {/* Status badge */}
         {status && (
           <div className="mt-6 flex items-center gap-2 text-sm text-gray-600">
             <span>Status:</span>
@@ -188,7 +175,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* Error */}
         {error && (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">
             <AlertCircle className="h-5 w-5 shrink-0" />
@@ -196,7 +182,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* Working */}
         {busy && (
           <div className="mt-4 flex items-center gap-3 text-gray-500">
             <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
@@ -204,7 +189,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* Empty state (before any run) */}
         {!report && !busy && !error && (
           <div className="mt-10 flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-white/50 py-16 text-center">
             <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-purple-100">
@@ -215,7 +199,6 @@ export default function Home() {
           </div>
         )}
 
-        {/* Report */}
         {report && (
           <article className="prose prose-sm max-w-none mt-6 rounded-2xl border border-gray-100 bg-white p-8 shadow-xl shadow-purple-100">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{report}</ReactMarkdown>

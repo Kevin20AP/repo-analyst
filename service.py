@@ -22,12 +22,12 @@ class AnalyzeRequest(BaseModel):
     repo_url: str
 
 
-@app.get("/health")
+@app.get("/api/health")
 def health():
     return {"status": "ok"}
 
 
-@app.post("/analyze")
+@app.post("/api/analyze")
 def analyze(req: AnalyzeRequest):
     job_id = str(uuid.uuid4())                 # our own job id
     database.create_job(job_id, req.repo_url)  # save a "queued" row
@@ -35,7 +35,7 @@ def analyze(req: AnalyzeRequest):
     return {"job_id": job_id, "status": "queued"}
 
 
-@app.get("/status/{job_id}")
+@app.get("/api/status/{job_id}")
 def status(job_id: str):
     job = database.get_job(job_id)
     if not job:
@@ -43,7 +43,7 @@ def status(job_id: str):
     return {"job_id": job_id, "status": job["status"]}
 
 
-@app.get("/report/{job_id}")
+@app.get("/api/report/{job_id}")
 def report(job_id: str):
     job = database.get_job(job_id)
     if not job:
