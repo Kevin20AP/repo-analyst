@@ -1,0 +1,44 @@
+name: CI/CD — eval gate + deploy to AWS
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Install uv (Python package manager)
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync
+
+      # --- RELEASE GATE ---
+      # Runs the eval suite. If report quality drops below your thresholds,
+      # evaluate.py exits non-zero and the deploy below is blocked.
+      - name: Run evaluation gate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: uv run python evaluate.py
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Install AWS Copilot CLI
+        run: |
+          sudo curl -Lo /usr/local/bin/copilot https://github.com/aws/copilot-cli/releases/latest/download/copilot-linux
+          sudo chmod +x /usr/local/bin/copilot
+
+      - name: Deploy services to ECS/Fargate
+        run: |
+          copilot svc deploy --name api --env prod
+          copilot svc deploy --name worker --env prod
+          copilot svc deploy --name frontend --env prod
