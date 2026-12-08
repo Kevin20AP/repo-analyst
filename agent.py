@@ -4,6 +4,7 @@ import uuid
 from typing import Annotated, TypedDict
 
 from dotenv import load_dotenv
+from langchain_core import messages
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_mcp_adapters.tools import load_mcp_tools
 from langchain_anthropic import ChatAnthropic
@@ -13,11 +14,14 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from langgraph.types import interrupt, Command
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langchain_aws import ChatBedrockConverse
 
 load_dotenv()
 
 REPO_PATH = "repos/rag-chat-docs"
 MODEL = "claude-sonnet-5-5"
+#BEDROCK_MODEL = "us.anthropic.claude-sonnet-5-5"   # cross-region inference profile
+#REGION = "us-east-1"
 
 SYSTEM_PROMPT = """You are a codebase analyst. Explore the given repository using your tools
 (list_files, read_file, search_code), then write a clear analysis report.
@@ -48,7 +52,6 @@ def _text(content):
     return "".join(b.get("text", "") for b in content
                    if isinstance(b, dict) and b.get("type") == "text")
 
-
 def _with_cache(messages):
     """Mark the last message with a cache breakpoint, so the whole
     conversation prefix up to here is cached on Anthropic's side.
@@ -73,7 +76,6 @@ def _with_cache(messages):
         return messages
     msgs[-1] = last.model_copy(update={"content": new_content})
     return msgs
-
 
 def build_graph(tools, checkpointer):
     model_with_tools = ChatAnthropic(model=MODEL, max_tokens=8000).bind_tools(tools) # type: ignore

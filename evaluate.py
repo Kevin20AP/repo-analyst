@@ -53,10 +53,10 @@ async def analyze_repo(repo_path: str) -> dict:
             {"messages": [SystemMessage(content=SYSTEM_PROMPT),
                           HumanMessage(content="Analyze this repository.")],
              "steps": 0, "approved": False},
-            config=config,
+            config=config, # type: ignore
         )
         while "__interrupt__" in result:
-            result = await app.ainvoke(Command(resume="approve"), config=config)
+            result = await app.ainvoke(Command(resume="approve"), config=config) # type: ignore
 
     elapsed = time.time() - start
     messages = result["messages"]

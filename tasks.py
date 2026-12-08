@@ -6,7 +6,10 @@ from celery import Celery
 import runner
 import database
 
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+REDIS_HOST = os.environ.get("REDIS_HOST")
+REDIS_URL = os.environ.get("REDIS_URL") or (
+    f"redis://{REDIS_HOST}:6379/0" if REDIS_HOST else "redis://localhost:6379/0"
+)
 celery_app = Celery("repo_analyst", broker=REDIS_URL, backend=REDIS_URL)
 
 

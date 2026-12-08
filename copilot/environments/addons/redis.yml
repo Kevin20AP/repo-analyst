@@ -1,0 +1,72 @@
+Parameters:
+  App:
+    Type: String
+    Description: Your application's name.
+  Env:
+    Type: String
+    Description: The name of the environment being deployed.
+  VPCID:
+    Type: String
+    Description: The ID of the VPC in which to create the Aurora Serverless v2 cluster.
+    Default: ""
+  PrivateSubnets:
+    Type: String
+    Description: The IDs of the private subnets in which to create the Aurora Serverless v2 cluster.
+    Default: ""
+
+Resources:
+  redisWorkloadSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Attach to workloads that need to reach Redis.
+      VpcId: !Ref VPCID
+      Tags:
+        - Key: Name
+          Value: !Sub "copilot-${App}-${Env}-Redis-Workload"
+
+  redisSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: The security group for the Redis cluster.
+      VpcId: !Ref VPCID
+      Tags:
+        - Key: Name
+          Value: !Sub "copilot-${App}-${Env}-Redis"
+
+  redisIngressFromWorkload:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      Description: Ingress from workloads in the environment to Redis.
+      GroupId: !Ref redisSecurityGroup
+      IpProtocol: tcp
+      FromPort: 6379
+      ToPort: 6379
+      SourceSecurityGroupId: !Ref redisWorkloadSecurityGroup
+
+  redisSubnetGroup:
+    Type: AWS::ElastiCache::SubnetGroup
+    Properties:
+      Description: Private subnets for the Redis cluster.
+      SubnetIds: !Split [",", !Ref PrivateSubnets]
+
+  redisCluster:
+    Type: AWS::ElastiCache::CacheCluster
+    Properties:
+      Engine: redis
+      CacheNodeType: cache.t4g.micro
+      NumCacheNodes: 1
+      CacheSubnetGroupName: !Ref redisSubnetGroup
+      VpcSecurityGroupIds:
+        - !GetAtt redisSecurityGroup.GroupId
+
+Outputs:
+  redisEndpointAddress:
+    Description: The Redis endpoint address.
+    Value: !GetAtt redisCluster.RedisEndpoint.Address
+    Export:
+      Name: !Sub ${App}-${Env}-repoRedisEndpoint
+  redisWorkloadSecurityGroupId:
+    Description: The security group for workloads to access Redis.
+    Value: !Ref redisWorkloadSecurityGroup
+    Export:
+      Name: !Sub ${App}-${Env}-repoRedisSecurityGroup

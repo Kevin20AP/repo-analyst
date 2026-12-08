@@ -1,18 +1,34 @@
 """database.py — Postgres persistence for analysis jobs (via SQLAlchemy)."""
 import os
+import json
 from datetime import datetime
+from urllib.parse import quote_plus
 
 from sqlalchemy import create_engine, Column, String, Integer, Text, DateTime
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql+psycopg://postgres:postgres@localhost:5432/repoanalyst",
-)
 
-engine = create_engine(DATABASE_URL)          # the connection to Postgres
-SessionLocal = sessionmaker(bind=engine)      # a factory for DB "sessions"
-Base = declarative_base()                      # base class for our table models
+def _database_url() -> str:
+    """In AWS, Copilot injects DB_SECRET (JSON from Secrets Manager) holding the
+    Aurora credentials. Locally, fall back to DATABASE_URL / localhost."""
+    secret = os.environ.get("DB_SECRET")
+    if secret:
+        s = json.loads(secret)
+        pw = quote_plus(s["password"])
+        host, port = s["host"], s.get("port", 5432)
+        dbname = s.get("dbname", "repoanalyst")
+        return f"postgresql+psycopg://{s['username']}:{pw}@{host}:{port}/{dbname}"
+    return os.environ.get(
+        "DATABASE_URL",
+        "postgresql+psycopg://postgres:postgres@localhost:5432/repoanalyst",
+    )
+
+
+DATABASE_URL = _database_url()
+
+engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine)
+Base = declarative_base()                   # base class for our table models
 
 
 class Job(Base):
@@ -54,4 +70,4 @@ def get_job(job_id):
         return {"id": job.id, "repo_url": job.repo_url, "status": job.status,
                 "report": job.report, "steps": job.steps,
                 "tool_calls": job.tool_calls,
-                "created_at": job.created_at.isoformat() if job.created_at else None}
+                "created_at": job.created_at.isoformat() if job.created_at else None} # type: ignore
