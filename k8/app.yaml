@@ -1,0 +1,76 @@
+# API
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      containers:
+        - name: api
+          image: repo-analyst-api:local
+          imagePullPolicy: Never
+          command:
+            ["uvicorn", "service:app", "--host", "0.0.0.0", "--port", "8000"]
+          env:
+            - {
+                name: DATABASE_URL,
+                value: "postgresql+psycopg://postgres:postgres@postgres:5432/repoanalyst",
+              }
+            - { name: REDIS_URL, value: "redis://redis:6379/0" }
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: ANTHROPIC_API_KEY }
+          ports:
+            - containerPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: { app: api }
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+# Worker
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+    spec:
+      containers:
+        - name: worker
+          image: repo-analyst-api:local
+          imagePullPolicy: Never
+          command:
+            [
+              "celery",
+              "-A",
+              "tasks",
+              "worker",
+              "--loglevel=info",
+              "--pool=solo",
+            ]
+          env:
+            - {
+                name: DATABASE_URL,
+                value: "postgresql+psycopg://postgres:postgres@postgres:5432/repoanalyst",
+              }
+            - { name: REDIS_URL, value: "redis://redis:6379/0" }
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: ANTHROPIC_API_KEY }
